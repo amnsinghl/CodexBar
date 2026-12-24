@@ -192,12 +192,10 @@ struct ArchitectInferencePluginTests {
         #expect(counter.value == 10)
         #expect(log.values.filter { $0.contains("/receipts") }.count == 10)
         let spendRows = try #require(snapshot.details.last).rows
-        #expect(spendRows.map(\.label) == ["Spent today", "Receipts today", "Receipt scan"])
+        #expect(spendRows.map(\.label) == ["Spent today (partial scan)", "Receipts today", "Receipt scan"])
         #expect(spendRows.map(\.value) == ["$2.50", "10", "Partial (page limit)"])
-        let costUsage = try #require(snapshot.costUsage)
-        #expect(costUsage.last30DaysCostUSD == 2.5)
-        #expect(costUsage.daily.first?.requestCount == 10)
-        #expect(costUsage.daily.first?.costUSD == 2.5)
+        // A partial scan withholds shared spend so the menu bar does not claim today's cost is complete.
+        #expect(snapshot.costUsage == nil)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -287,13 +285,13 @@ struct ArchitectInferencePluginTests {
                 engine, now: now, balance: "private-response", balanceStatus: code,
                 receipts: { _ in (Self.emptyReceipts, 200) }, kind: kind)
             { message in
-                if code == 403 { #expect(message.contains("read scope")) }
+                Self.expectGuidance(code: code, message: message)
             }
             await Self.expectFailure(
                 engine, now: now, balance: Self.balanceFixture, balanceStatus: 200,
                 receipts: { _ in ("private-response", code) }, kind: kind)
             { message in
-                if code == 403 { #expect(message.contains("read scope")) }
+                Self.expectGuidance(code: code, message: message)
             }
         }
     }
@@ -315,6 +313,24 @@ struct ArchitectInferencePluginTests {
         #expect(credentials.resolveToken(environment: ["ARCHITECT_API_KEY": " 'alias' "])?.token == "alias")
         #expect(credentials.resolveToken(environment: ["ARCHITECT_INFERENCE_API_KEY": "  "]) == nil)
         #expect(credentials.resolveToken(environment: ["OTHER_API_KEY": "fixture-key"]) == nil)
+    }
+
+    private static func expectGuidance(code: Int, message: String) {
+        switch code {
+        case 401:
+            #expect(message.contains("Settings"))
+        case 403:
+            #expect(message.contains("read scope"))
+            #expect(message.contains("Settings"))
+        case 429:
+            #expect(message.contains("try again later"))
+        case 503:
+            #expect(message.contains("temporarily unavailable"))
+        case 400, 404:
+            #expect(message.contains("Try again later"))
+        default:
+            break
+        }
     }
 
     private static func localNoon() throws -> Date {

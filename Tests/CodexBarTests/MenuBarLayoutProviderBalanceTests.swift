@@ -631,6 +631,32 @@ struct MenuBarLayoutProviderBalanceTests {
         #expect(estimatedValues.today == "Estimated: $1.25")
         #expect(estimatedValues.todayUSD == 1.25)
 
+        let zeroEstimate = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: 0,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: 0,
+            historyDays: 1,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: "2025-07-17",
+                    inputTokens: 0,
+                    outputTokens: 0,
+                    totalTokens: 0,
+                    costUSD: 0,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: self.now)
+        let zeroEstimateValues = MenuBarLayoutCostResolver.values(
+            snapshot: zeroEstimate,
+            preferredCurrencyCode: "USD",
+            now: self.now,
+            calendar: calendar)
+        #expect(zeroEstimateValues.today == "Estimated: $0.00")
+        #expect(zeroEstimateValues.todayUSD == 0)
+
         let exact = CostUsageTokenSnapshot(
             sessionTokens: nil,
             sessionCostUSD: 0.75,

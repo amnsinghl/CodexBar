@@ -65,7 +65,7 @@ struct OpenGatewayPluginTests {
         ])
         #expect(balanceRows[3].secondaryValue == "gpt-x, claude-y")
         let spendRows = sections.last?.rows ?? []
-        #expect(spendRows.map(\.label) == ["Spent today", "Daily limit", "Weekly limit", "Monthly limit"])
+        #expect(spendRows.map(\.label) == ["Spent today (UTC)", "Daily limit", "Weekly limit", "Monthly limit"])
         #expect(spendRows.map(\.value) == [
             "$2.50", "$2.50 of $10.00", "$12.00 of $50.00", "$40.00 of $200.00",
         ])
@@ -82,7 +82,8 @@ struct OpenGatewayPluginTests {
         #expect(costUsage.last30DaysCostUSD == 2.5)
         #expect(costUsage.meteredCostUSD == nil)
         let day = try #require(costUsage.daily.first)
-        #expect(day.date == Self.localDay(now))
+        #expect(day.date == Self.utcDay(now))
+        #expect(costUsage.daily.count == 1)
         #expect(day.costUSD == 2.5)
         #expect(day.inputTokens == 0)
         #expect(day.outputTokens == 0)
@@ -110,8 +111,39 @@ struct OpenGatewayPluginTests {
         #expect(snapshot.secondary == nil)
         #expect(snapshot.tertiary == nil)
         let spendRows = try #require(snapshot.details.last).rows
-        #expect(spendRows.map(\.label) == ["Spent today", "Daily limit"])
+        #expect(spendRows.map(\.label) == ["Spent today (UTC)", "Daily limit"])
         #expect(spendRows[0].value == "$4.00")
+        #expect(snapshot.costUsage?.windowEnd == Self.utcDay(now))
+        #expect(snapshot.costUsage?.daily.first?.date == Self.utcDay(now))
+        #expect(snapshot.costUsage?.costProvenance == .vendorMetered)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `exact daily limit keeps its UTC billing day from as_of`(engine: ProviderPluginEngineKind) async throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-25T01:00:00Z"))
+        let body = #"""
+        {"object":"credits","currency":"USD","balance":20,"credit_limit":0,"available_balance":20,
+         "key":{"status":"active","spending_limit":{"as_of":"2026-12-24T23:30:00Z",
+           "daily":{"limit":5,"spent":2,"resets_at":"2026-12-25T00:00:00Z"}}}}
+        """#
+        let snapshot = try await Self.fetch(engine, body: body, now: now)
+        #expect(snapshot.costUsage?.windowEnd == "2026-12-24")
+        #expect(snapshot.costUsage?.daily.first?.date == "2026-12-24")
+        #expect(snapshot.details.last?.rows.first?.label == "Spent today (UTC)")
+
+        let windowAsOf = #"""
+        {"object":"credits","currency":"USD","balance":20,"credit_limit":0,"available_balance":20,
+         "key":{"status":"active","spending_limit":{"daily":{"limit":5,"spent":2,"as_of":"2026-12-23T23:30:00Z"}}}}
+        """#
+        let fromWindow = try await Self.fetch(engine, body: windowAsOf, now: now)
+        #expect(fromWindow.costUsage?.daily.first?.date == "2026-12-23")
+
+        let noAsOf = #"""
+        {"object":"credits","currency":"USD","balance":20,"credit_limit":0,"available_balance":20,
+         "key":{"status":"active","spending_limit":{"daily":{"limit":5,"spent":2}}}}
+        """#
+        let fallback = try await Self.fetch(engine, body: noAsOf, now: now)
+        #expect(fallback.costUsage?.daily.first?.date == Self.utcDay(now))
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -134,7 +166,7 @@ struct OpenGatewayPluginTests {
         #expect(spendRows[0].value == "$0.00")
         #expect(spendRows[1].value == "$5.00 of $50.00")
         let costUsage = try #require(snapshot.costUsage)
-        #expect(costUsage.costProvenance == .vendorMetered)
+        #expect(costUsage.costProvenance == .listPriceEstimate)
         #expect(costUsage.last30DaysCostUSD == 0)
     }
 
@@ -233,6 +265,73 @@ struct OpenGatewayPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `estimated spend restarts when the active API key changes`(engine: ProviderPluginEngineKind) async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let noon = try #require(ISO8601DateFormatter().date(from: "2026-12-24T12:00:00Z"))
+
+        let baseline = try await Self.fetch(
+            engine, body: Self.credits(balance: 100, available: 100), now: noon,
+            directory: directory, secret: "key-a")
+        #expect(baseline.details.last?.rows.map(\.label) == ["Estimated spend today"])
+        #expect(baseline.details.last?.rows.first?.value == "$0.00")
+
+        let spent = try await Self.fetch(
+            engine, body: Self.credits(balance: 90, available: 90), now: noon,
+            directory: directory, secret: "key-a")
+        #expect(spent.details.last?.rows.first?.value == "$10.00")
+
+        // A stored estimate from another key never becomes today's baseline.
+        let switched = try await Self.fetch(
+            engine, body: Self.credits(balance: 60, available: 60), now: noon,
+            directory: directory, secret: "key-b")
+        #expect(switched.details.last?.rows.first?.value == "$0.00")
+
+        let underNewKey = try await Self.fetch(
+            engine, body: Self.credits(balance: 50, available: 50), now: noon,
+            directory: directory, secret: "key-b")
+        #expect(underNewKey.details.last?.rows.first?.value == "$10.00")
+
+        let state = try Data(
+            contentsOf: directory.appendingPathComponent("opengateway.json"))
+        let payload = try #require(JSONSerialization.jsonObject(with: state) as? [String: Any])
+        let values = try #require(payload["values"] as? [String: String])
+        let saved = try #require(values["opengateway.today"])
+        #expect(saved.contains("\"lastAvailable\":50"))
+        #expect(!saved.contains("key-b"))
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `long model lists and suspension reasons stay within the detail row limit`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-24T12:00:00Z"))
+        let models = (0..<6).map { index in
+            "\"model-\(index)-\(String(repeating: "m", count: 30))\""
+        }.joined(separator: ",")
+        let reason = String(repeating: "r", count: 200)
+        let body = """
+        {"object":"credits","currency":"USD","balance":10,"credit_limit":0,"available_balance":10,
+         "model_credits":[{"models":[\(models)],"remaining":1,"expires_at":"2027-01-15T00:00:00Z"}],
+         "key":{"status":"suspended","suspension_reason":"\(reason)"}}
+        """
+        let snapshot = try await Self.fetch(engine, body: body, now: now)
+        for section in snapshot.details {
+            for row in section.rows {
+                #expect(row.label.count <= 120)
+                #expect(row.value.count <= 120)
+                #expect((row.secondaryValue ?? "").count <= 120)
+            }
+        }
+        let credit = try #require(snapshot.details.first?.rows.first { $0.label == "Model credits" })
+        #expect(credit.secondaryValue?.hasSuffix("…") == true)
+        #expect(credit.secondaryValue?.count == 120)
+        let suspension = try #require(snapshot.details.first?.rows.first { $0.label == "Suspension reason" })
+        #expect(suspension.value.hasSuffix("…"))
+        #expect(suspension.value.count == 120)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `corrupt stored estimates reset without failing the fetch`(engine: ProviderPluginEngineKind) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -319,7 +418,22 @@ struct OpenGatewayPluginTests {
             (429, .rateLimited), (503, .providerUnavailable), (400, .apiFailure), (404, .apiFailure),
         ] {
             await Self.expectFailure("private-response", engine: engine, code: code, kind: kind) { message in
-                if code == 403 { #expect(message.contains("active")) }
+                switch code {
+                case 401:
+                    #expect(message.contains("Settings"))
+                case 403:
+                    #expect(message.contains("active"))
+                    #expect(message.contains("credits"))
+                    #expect(message.contains("Settings"))
+                case 429:
+                    #expect(message.contains("try again later"))
+                case 503:
+                    #expect(message.contains("temporarily unavailable"))
+                case 400, 404:
+                    #expect(message.contains("Try again later"))
+                default:
+                    break
+                }
             }
         }
     }
@@ -343,6 +457,17 @@ struct OpenGatewayPluginTests {
     private static func credits(balance: Double, available: Double) -> String {
         #"{"object":"credits","currency":"USD","balance":\#(balance),"credit_limit":0,"# +
             #""available_balance":\#(available),"key":{"status":"active"}}"#
+    }
+
+    private static func utcDay(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(
+            format: "%04d-%02d-%02d",
+            components.year ?? 0,
+            components.month ?? 0,
+            components.day ?? 0)
     }
 
     private static func localDay(_ date: Date) -> String {
@@ -379,7 +504,8 @@ struct OpenGatewayPluginTests {
         body: String = Self.fullFixture,
         status: Int = 200,
         now: Date,
-        directory: URL? = nil) async throws -> UsageSnapshot
+        directory: URL? = nil,
+        secret: String = "fixture-key") async throws -> UsageSnapshot
     {
         let storage = directory ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer {
@@ -389,12 +515,12 @@ struct OpenGatewayPluginTests {
             "opengateway", engine: engine, transport: ProviderHTTPTransportHandler { request in
                 #expect(request.url?.absoluteString == "https://apis.opengateway.ai/v1/credits")
                 #expect(request.httpMethod == "GET")
-                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-key")
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(secret)")
                 #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
                 return try BundledPluginTestSupport.response(request, body: body, status: status)
             },
             storageDirectory: storage)
         return try await runtime.fetchUsage(
-            secrets: ["OPENGATEWAY_API_KEY": "fixture-key"], now: now)
+            secrets: ["OPENGATEWAY_API_KEY": secret], now: now)
     }
 }

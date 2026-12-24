@@ -6,19 +6,45 @@ defineProvider({
   settings: [{ key: "OPENGATEWAY_API_KEY", title: "OpenGateway API key", type: "secure" }],
   capabilities: ["http-status", "persistent-storage"],
   async fetchUsage(ctx) {
-    const response = await ctx.http.get("https://apis.opengateway.ai/v1/credits", {
-      retryPolicy: "transientIdempotent",
-    });
+    let response;
+    try {
+      response = await ctx.http.get("https://apis.opengateway.ai/v1/credits", {
+        retryPolicy: "transientIdempotent",
+      });
+    } catch (error) {
+      if ((error as CodexBarHTTPError).transportClass === "cancelled") throw error;
+      throw ctx.fail.networkFailure(
+        "OpenGateway is temporarily unavailable. Check your network connection and try again later.",
+      );
+    }
     const message = `OpenGateway returned HTTP ${response.status}.`;
-    if (response.status === 401) throw ctx.fail.authenticationExpired(message);
+    if (response.status === 401) {
+      throw ctx.fail.authenticationExpired(
+        `${message} Replace your API key in CodexBar → Settings → Providers → OpenGateway, then try again.`,
+      );
+    }
     if (response.status === 403) {
-      throw ctx.fail.permissionDenied(`${message} Check that the key is active and can read credits.`);
+      throw ctx.fail.permissionDenied(
+        `${message} Check that the key is active and can read credits, then try again; if you changed the key, update it in CodexBar → Settings → Providers → OpenGateway.`,
+      );
     }
     // The native transientIdempotent retry already honors Retry-After; an explicit retry hint
     // here would schedule a second, outer retry cycle (docs/plugins.md plugin retry contract).
-    if (response.status === 429) throw ctx.fail.rateLimited(message);
-    if (response.status >= 500) throw ctx.fail.providerUnavailable(message);
-    if (response.status !== 200) throw ctx.fail.apiFailure(message);
+    if (response.status === 429) {
+      throw ctx.fail.rateLimited(`${message} OpenGateway is rate limiting requests; try again later.`);
+    }
+    if (response.status >= 500) {
+      throw ctx.fail.providerUnavailable(`${message} OpenGateway is temporarily unavailable; try again later.`);
+    }
+    if (response.status !== 200) {
+      throw ctx.fail.apiFailure(
+        `${message} Try again later; if it persists, check your provider settings and the OpenGateway service.`,
+      );
+    }
+    const clip = (value: string): string => {
+      const points = Array.from(value);
+      return points.length <= 120 ? value : `${points.slice(0, 119).join("")}…`;
+    };
     const fail = () => {
       throw ctx.fail.parseFailure("OpenGateway returned an unrecognized credits response.");
     };
@@ -88,9 +114,15 @@ defineProvider({
     let suspensionReason: string | undefined;
     if (body.key.suspension_reason != null) {
       if (typeof body.key.suspension_reason !== "string") return unusable("suspension reason");
-      suspensionReason = body.key.suspension_reason.trim() || undefined;
+      const trimmedReason = body.key.suspension_reason.trim();
+      suspensionReason = trimmedReason ? clip(trimmedReason) : undefined;
     }
-    type LimitWindow = { limit: number; spent: number; resetsAt: Date | undefined };
+    type LimitWindow = {
+      limit: number;
+      spent: number;
+      resetsAt: Date | undefined;
+      asOf: Date | undefined;
+    };
     const parseWindow = (value: unknown, field: string): LimitWindow | undefined => {
       if (value == null) return undefined;
       if (!record(value)) return fail();
@@ -99,8 +131,11 @@ defineProvider({
       if (value.remaining != null) number(value.remaining, `${field} remaining`);
       let resetsAt: Date | undefined;
       if (value.resets_at != null) resetsAt = timestamp(value.resets_at, `${field} reset`);
-      return { limit, spent, resetsAt };
+      let asOf: Date | undefined;
+      if (value.as_of != null) asOf = timestamp(value.as_of, `${field} timestamp`);
+      return { limit, spent, resetsAt, asOf };
     };
+    let spendingAsOf: Date | undefined;
     let daily: LimitWindow | undefined;
     let weekly: LimitWindow | undefined;
     let monthly: LimitWindow | undefined;
@@ -113,7 +148,7 @@ defineProvider({
       ) {
         return unusable("spending limit enforcement");
       }
-      if (spending.as_of != null) timestamp(spending.as_of, "spending limit timestamp");
+      if (spending.as_of != null) spendingAsOf = timestamp(spending.as_of, "spending limit timestamp");
       daily = parseWindow(spending.daily, "daily limit");
       weekly = parseWindow(spending.weekly, "weekly limit");
       monthly = parseWindow(spending.monthly, "monthly limit");
@@ -122,9 +157,29 @@ defineProvider({
       window !== undefined && window.limit > 0;
     const now = ctx.date.now();
     const pad = (value: number): string => String(value).padStart(2, "0");
-    const localToday = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const dateKey = (date: Date, utc: boolean): string =>
+      utc
+        ? `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+        : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const localToday = dateKey(now, false);
+    const utcDayKey = dateKey(spendingAsOf ?? daily?.asOf ?? now, true);
     const estimateToday = (): number => {
-      type Stored = { day: string; estimate: number; lastAvailable: number };
+      type Stored = { scope: string; day: string; estimate: number; lastAvailable: number };
+      const scopeFor = (): string => {
+        const secret = ctx.settings.getSecret("OPENGATEWAY_API_KEY");
+        const key = typeof secret === "string" ? secret : "";
+        if (!key) return "default";
+        const hash = (salt: string): string => {
+          let value = 0x811c9dc5;
+          const input = `${salt}${key}`;
+          for (let index = 0; index < input.length; index += 1) {
+            value ^= input.charCodeAt(index);
+            value = Math.imul(value, 0x01000193) >>> 0;
+          }
+          return value.toString(16).padStart(8, "0");
+        };
+        return `${hash("opengateway-scope-a:")}${hash("opengateway-scope-b:")}`;
+      };
       const read = (): Stored | undefined => {
         try {
           const raw: unknown = ctx.storage.get("opengateway.today");
@@ -132,6 +187,8 @@ defineProvider({
           const parsed: unknown = JSON.parse(raw);
           if (!record(parsed)) return undefined;
           if (
+            typeof parsed.scope !== "string" ||
+            !parsed.scope ||
             typeof parsed.day !== "string" ||
             typeof parsed.estimate !== "number" ||
             typeof parsed.lastAvailable !== "number"
@@ -141,21 +198,30 @@ defineProvider({
           if (!Number.isFinite(parsed.estimate) || parsed.estimate < 0 || !Number.isFinite(parsed.lastAvailable)) {
             return undefined;
           }
-          return { day: parsed.day, estimate: parsed.estimate, lastAvailable: parsed.lastAvailable };
+          return {
+            scope: parsed.scope,
+            day: parsed.day,
+            estimate: parsed.estimate,
+            lastAvailable: parsed.lastAvailable,
+          };
         } catch (error) {
           void error;
           return undefined;
         }
       };
+      const scope = scopeFor();
       const previous = read();
       let estimate = 0;
-      if (previous && previous.day === localToday) {
+      if (previous && previous.scope === scope && previous.day === localToday) {
         const delta = previous.lastAvailable - available;
         estimate = previous.estimate + (Number.isFinite(delta) && delta > 0 ? delta : 0);
         if (!Number.isFinite(estimate) || estimate < 0) estimate = previous.estimate;
       }
       try {
-        ctx.storage.set("opengateway.today", JSON.stringify({ day: localToday, estimate, lastAvailable: available }));
+        ctx.storage.set(
+          "opengateway.today",
+          JSON.stringify({ scope, day: localToday, estimate, lastAvailable: available }),
+        );
       } catch (error) {
         void error;
       }
@@ -164,6 +230,7 @@ defineProvider({
     const exactDaily = positive(daily) ? daily : undefined;
     const todayCost = exactDaily ? exactDaily.spent : estimateToday();
     const estimated = exactDaily === undefined;
+    const spendDay = exactDaily ? utcDayKey : localToday;
     type DetailRow = {
       label: string;
       value: string;
@@ -171,12 +238,12 @@ defineProvider({
       progress?: number;
       usageValue?: number;
     };
-    const balanceRows: DetailRow[] = [{ label: "Balance", value: ctx.format.usd(available) }];
+    const balanceRows: DetailRow[] = [{ label: "Balance", value: clip(ctx.format.usd(available)) }];
     if (balance !== available) {
-      balanceRows.push({ label: "General balance", value: ctx.format.usd(balance) });
+      balanceRows.push({ label: "General balance", value: clip(ctx.format.usd(balance)) });
     }
     if (creditLimit > 0) {
-      balanceRows.push({ label: "Credit line", value: ctx.format.usd(creditLimit) });
+      balanceRows.push({ label: "Credit line", value: clip(ctx.format.usd(creditLimit)) });
     }
     const keyRows: DetailRow[] = [{ label: "Key status", value: keyStatus }];
     if (suspensionReason) keyRows.push({ label: "Suspension reason", value: suspensionReason });
@@ -184,22 +251,22 @@ defineProvider({
     for (const credit of modelCredits.slice(0, creditSlots)) {
       balanceRows.push({
         label: "Model credits",
-        value: `${ctx.format.usd(credit.remaining)} · Expires ${credit.expiresAt.toISOString().slice(0, 10)}`,
-        secondaryValue: credit.models.join(", "),
+        value: clip(`${ctx.format.usd(credit.remaining)} · Expires ${credit.expiresAt.toISOString().slice(0, 10)}`),
+        secondaryValue: clip(credit.models.join(", ")),
       });
     }
     balanceRows.push(...keyRows);
     const spendRows: DetailRow[] = [
       {
-        label: estimated ? "Estimated spend today" : "Spent today",
-        value: ctx.format.usd(todayCost),
+        label: estimated ? "Estimated spend today" : "Spent today (UTC)",
+        value: clip(ctx.format.usd(todayCost)),
       },
     ];
     const limitRow = (label: string, window: LimitWindow | undefined): void => {
       if (!positive(window)) return;
       spendRows.push({
         label,
-        value: `${ctx.format.usd(window.spent)} of ${ctx.format.usd(window.limit)}`,
+        value: clip(`${ctx.format.usd(window.spent)} of ${ctx.format.usd(window.limit)}`),
         progress: Math.min(1, window.spent / window.limit),
         usageValue: window.spent,
       });
@@ -237,10 +304,10 @@ defineProvider({
       costUsage: {
         currency: "USD",
         historyDays: 1,
-        windowEnd: localToday,
+        windowEnd: spendDay,
         entries: [
           {
-            date: localToday,
+            date: spendDay,
             inputTokens: 0,
             outputTokens: 0,
             requests: 0,

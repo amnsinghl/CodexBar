@@ -32,6 +32,49 @@ extension ProviderPluginRuntimeTests {
     }
 
     @Test
+    func `cost usage keeps an explicit zero estimate marked as a list price estimate`() async throws {
+        let runtime = try ProviderPluginRuntime(source: Self.plugin(fetchBody: """
+        return {costUsage: {currency: "USD", historyDays: 1, windowEnd: "2026-12-24", entries: [
+          {date: "2026-12-24", inputTokens: 0, outputTokens: 0, requests: 0, cost: 0, estimatedCost: 0}
+        ]}};
+        """))
+        let snapshot = try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+        #expect(snapshot.costUsage?.last30DaysCostUSD == 0)
+        #expect(snapshot.costUsage?.costProvenance == .listPriceEstimate)
+        #expect(snapshot.costUsage?.meteredCostUSD == nil)
+        #expect(snapshot.costUsage?.daily.first?.estimatedRequestCount == nil)
+    }
+
+    @Test
+    func `cost usage without an estimatedCost field stays vendor metered`() async throws {
+        for cost in [0, 2] {
+            let runtime = try ProviderPluginRuntime(source: Self.plugin(fetchBody: """
+            return {costUsage: {currency: "USD", historyDays: 1, windowEnd: "2026-12-24", entries: [
+              {date: "2026-12-24", inputTokens: 1, outputTokens: 1, requests: 1, cost: \(cost)}
+            ]}};
+            """))
+            let snapshot = try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+            #expect(snapshot.costUsage?.last30DaysCostUSD == Double(cost))
+            #expect(snapshot.costUsage?.costProvenance == .vendorMetered)
+            #expect(snapshot.costUsage?.meteredCostUSD == nil)
+        }
+    }
+
+    @Test
+    func `cost usage with both metered cost and an explicit estimate is mixed`() async throws {
+        let runtime = try ProviderPluginRuntime(source: Self.plugin(fetchBody: """
+        return {costUsage: {currency: "USD", historyDays: 1, windowEnd: "2026-12-24", entries: [
+          {date: "2026-12-24", inputTokens: 1, outputTokens: 1, requests: 1, cost: 2, estimatedCost: 0},
+          {date: "2026-12-24", inputTokens: 1, outputTokens: 1, requests: 1, cost: 3, estimatedCost: 1}
+        ]}};
+        """))
+        let snapshot = try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+        #expect(snapshot.costUsage?.last30DaysCostUSD == 5)
+        #expect(snapshot.costUsage?.costProvenance == .mixed)
+        #expect(snapshot.costUsage?.meteredCostUSD == 4)
+    }
+
+    @Test
     func `writing a new key releases expired runtime values but keeps live entries`() {
         var cache = ProviderPluginRuntimeCache<NSObject>()
         let start = Date(timeIntervalSince1970: 1000)

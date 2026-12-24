@@ -13,6 +13,7 @@ enum ProviderPluginSnapshotMapper {
         let date: String
         let usage: CostUsageAccumulator
         let model: String?
+        let hasExplicitEstimatedCost: Bool
     }
 
     private struct CostUsageAccumulator {
@@ -37,6 +38,7 @@ enum ProviderPluginSnapshotMapper {
         let totalRequests: Int
         let totalCost: Double
         let totalEstimatedCost: Double
+        let hasExplicitEstimatedCost: Bool
     }
 
     static func map(
@@ -379,7 +381,7 @@ enum ProviderPluginSnapshotMapper {
             within: windowStartDate...windowEndDate)
         let aggregation = try self.aggregateCostUsageEntries(parsedEntries)
         let meteredCost = aggregation.totalCost - aggregation.totalEstimatedCost
-        let provenance: CostProvenance = if aggregation.totalEstimatedCost > 0 {
+        let provenance: CostProvenance = if aggregation.hasExplicitEstimatedCost {
             meteredCost > 0 ? .mixed : .listPriceEstimate
         } else {
             .vendorMetered
@@ -441,6 +443,7 @@ enum ProviderPluginSnapshotMapper {
             guard cost >= 0 else {
                 throw ProviderPluginError.invalidSnapshot("\(path).cost must be nonnegative")
             }
+            let hasExplicitEstimatedCost = entry.optionalProperty("estimatedCost") != nil
             let estimatedCost = try self.optionalFiniteNumber(
                 entry,
                 property: "estimatedCost",
@@ -465,7 +468,8 @@ enum ProviderPluginSnapshotMapper {
                     cost: cost,
                     estimatedCost: estimatedCost,
                     estimatedRequests: estimatedCost > 0 ? requests : 0),
-                model: self.optionalString(entry, property: "model", path: path))
+                model: self.optionalString(entry, property: "model", path: path),
+                hasExplicitEstimatedCost: hasExplicitEstimatedCost)
         }
     }
 
@@ -570,7 +574,8 @@ enum ProviderPluginSnapshotMapper {
             totalTokens: totalTokens,
             totalRequests: totalRequests,
             totalCost: totalCost,
-            totalEstimatedCost: totalEstimatedCost)
+            totalEstimatedCost: totalEstimatedCost,
+            hasExplicitEstimatedCost: parsedEntries.contains(where: \.hasExplicitEstimatedCost))
     }
 
     private static func checkedSum(_ lhs: Int, _ rhs: Int, path: @autoclosure () -> String) throws -> Int {

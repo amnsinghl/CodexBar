@@ -7,21 +7,49 @@ defineProvider({
   capabilities: ["http-status"],
   async fetchUsage(ctx) {
     const base = "https://router.inference.ai.exchange/v1/exchange";
+    const clip = (value: string): string => {
+      const points = Array.from(value);
+      return points.length <= 120 ? value : `${points.slice(0, 119).join("")}…`;
+    };
     const message = (status: number, label: string): string =>
       `Architect Inference returned HTTP ${status} for ${label}.`;
     const get = async (url: string, label: string) => {
-      const response = await ctx.http.get(url, { retryPolicy: "transientIdempotent" });
+      let response;
+      try {
+        response = await ctx.http.get(url, { retryPolicy: "transientIdempotent" });
+      } catch (error) {
+        if ((error as CodexBarHTTPError).transportClass === "cancelled") throw error;
+        throw ctx.fail.networkFailure(
+          "Architect Inference is temporarily unavailable. Check your network connection and try again later.",
+        );
+      }
       if (response.status === 401) {
-        throw ctx.fail.authenticationExpired(message(response.status, label));
+        throw ctx.fail.authenticationExpired(
+          `${message(response.status, label)} Replace your API key in CodexBar → Settings → Providers → Architect Inference, then try again.`,
+        );
       }
       if (response.status === 403) {
-        throw ctx.fail.permissionDenied(`${message(response.status, label)} Check that the key has read scope.`);
+        throw ctx.fail.permissionDenied(
+          `${message(response.status, label)} Check that the key has read scope, then try again; if you changed the key, update it in CodexBar → Settings → Providers → Architect Inference.`,
+        );
       }
       // The native transientIdempotent retry already honors Retry-After; an explicit retry hint
       // here would schedule a second, outer retry cycle (docs/plugins.md plugin retry contract).
-      if (response.status === 429) throw ctx.fail.rateLimited(message(response.status, label));
-      if (response.status >= 500) throw ctx.fail.providerUnavailable(message(response.status, label));
-      if (response.status !== 200) throw ctx.fail.apiFailure(message(response.status, label));
+      if (response.status === 429) {
+        throw ctx.fail.rateLimited(
+          `${message(response.status, label)} Architect Inference is rate limiting requests; try again later.`,
+        );
+      }
+      if (response.status >= 500) {
+        throw ctx.fail.providerUnavailable(
+          `${message(response.status, label)} Architect Inference is temporarily unavailable; try again later.`,
+        );
+      }
+      if (response.status !== 200) {
+        throw ctx.fail.apiFailure(
+          `${message(response.status, label)} Try again later; if it persists, check your provider settings and the Architect Inference service.`,
+        );
+      }
       return response;
     };
     const fail = (detail: string): never => {
@@ -168,10 +196,10 @@ defineProvider({
       cursor = next;
     }
     const balanceRows: Array<{ label: string; value: string }> = [
-      { label: "Balance", value: ctx.format.usd(available) },
+      { label: "Balance", value: clip(ctx.format.usd(available)) },
     ];
     const appendBalanceRow = (label: string, amount: number | undefined): void => {
-      if (amount !== undefined) balanceRows.push({ label, value: ctx.format.usd(amount) });
+      if (amount !== undefined) balanceRows.push({ label, value: clip(ctx.format.usd(amount)) });
     };
     appendBalanceRow("Held", held);
     appendBalanceRow("Deposited", deposited);
@@ -179,7 +207,7 @@ defineProvider({
     appendBalanceRow("Spent", spent);
     appendBalanceRow("Withdrawn", withdrawn);
     const spendRows: Array<{ label: string; value: string }> = [
-      { label: "Spent today", value: ctx.format.usd(spentToday) },
+      { label: partial ? "Spent today (partial scan)" : "Spent today", value: clip(ctx.format.usd(spentToday)) },
       { label: "Receipts today", value: String(receiptsToday) },
     ];
     if (pendingReceipts > 0) {
@@ -193,23 +221,27 @@ defineProvider({
         { title: "Balance", rows: balanceRows },
         { title: "Spend", rows: spendRows },
       ],
-      costUsage: {
-        currency: "USD",
-        historyDays: 1,
-        windowEnd: localToday,
-        entries: [
-          {
-            date: localToday,
-            inputTokens,
-            outputTokens,
-            cacheReadTokens,
-            cacheWriteTokens,
-            reasoningTokens,
-            requests: paidReceipts,
-            cost: spentToday,
-          },
-        ],
-      },
+      ...(partial
+        ? {}
+        : {
+            costUsage: {
+              currency: "USD",
+              historyDays: 1,
+              windowEnd: localToday,
+              entries: [
+                {
+                  date: localToday,
+                  inputTokens,
+                  outputTokens,
+                  cacheReadTokens,
+                  cacheWriteTokens,
+                  reasoningTokens,
+                  requests: paidReceipts,
+                  cost: spentToday,
+                },
+              ],
+            },
+          }),
       identity: { loginMethod: "API key" },
       dataConfidence: "exact",
     };

@@ -257,6 +257,45 @@ struct CostReportingCalendarTests {
     }
 
     @Test
+    func `a UTC billing day entry only matches a menu bar calendar on that local day`() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-25T01:00:00Z"))
+        let source = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: 0,
+            last30DaysCostUSD: 2.5,
+            historyDays: 1,
+            costProvenance: .vendorMetered,
+            daily: [InlineCostCalendarFixture.entry("2026-12-24", cost: 2.5, totalTokens: 0)],
+            updatedAt: now)
+        var utcMinusEight = Calendar(identifier: .gregorian)
+        utcMinusEight.timeZone = TimeZone(secondsFromGMT: -8 * 3600)!
+        var utcPlusFourteen = Calendar(identifier: .gregorian)
+        utcPlusFourteen.timeZone = TimeZone(secondsFromGMT: 14 * 3600)!
+
+        let behind = MenuBarLayoutCostResolver.values(
+            snapshot: source,
+            preferredCurrencyCode: "USD",
+            now: now,
+            calendar: utcMinusEight)
+        #expect(behind.today == "$2.50")
+        #expect(behind.todayUSD == 2.5)
+        // At UTC+14 two days later the UTC entry cannot match the local day.
+        let later = try #require(ISO8601DateFormatter().date(from: "2026-12-26T01:00:00Z"))
+        let ahead = MenuBarLayoutCostResolver.values(
+            snapshot: source,
+            preferredCurrencyCode: "USD",
+            now: later,
+            calendar: utcPlusFourteen)
+        #expect(ahead.today == nil)
+        #expect(ahead.todayUSD == nil)
+        #expect(MenuBarLayoutCostResolver.todayCostUSD(
+            snapshot: source,
+            now: later,
+            calendar: utcPlusFourteen) == nil)
+    }
+
+    @Test
     func `plugin providers publish provider snapshot cost usage for today`() throws {
         let now = try #require(ISO8601DateFormatter().date(from: "2026-12-24T12:00:00Z"))
         let store = self.store()
