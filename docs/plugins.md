@@ -570,6 +570,11 @@ subtracts these counts from uncached input and exposes them as cache reads and c
 daily and model breakdowns. Total tokens remain `inputTokens + outputTokens`. Omitted or null
 cache counters remain unknown; an explicit zero remains known. Existing plugins need no changes.
 
+An entry may also set `estimatedCost` (nonnegative, no greater than `cost`). The field's presence, not its amount,
+selects the cost provenance: if any entry sets it, even as `0`, the snapshot is a list-price estimate when no
+metered cost remains or mixed when metered cost also exists. Omitting `estimatedCost` from every entry keeps
+vendor-metered provenance. `estimatedRequestCount` still counts only entries with a positive `estimatedCost`.
+
 Enabled, approved community plugins that already return `costUsage` also contribute to Usage & Spend,
 token activity, and shared statistics. The existing unversioned contract and daily-window rules apply.
 Each plugin is counted once under its own instance ID, independently of its `iconProvider` branding.
@@ -882,12 +887,14 @@ limits keep the spend rows without a percentage window, and no reset time is gue
 ## Balance and today's spend providers
 
 [OpenGateway](opengateway.md) reads team balance, model credits, key status, and key spending limits from one
-bearer GET. A positive daily limit supplies exact today spend and the daily cost meter; otherwise today's spend is
-estimated from locally persisted balance changes, and menu bar Cost today marks it as estimated.
+bearer GET. A positive daily limit supplies exact UTC-billing-day spend and the daily cost meter; otherwise today's
+spend is estimated from locally persisted, key-scoped balance changes on the local day, and menu bar Cost today
+marks it as estimated.
 
 [Architect Inference](architectinference.md) reads the exchange balance and cursor-pages today's receipts until
 local midnight or a 10-page cap. Settled and credited receipts supply today's spend, tokens, and request count;
-reserved and pending receipts stay out of the total, and a capped scan reports that it is partial.
+reserved and pending receipts stay out of the total, and a capped scan reports that it is partial and withholds
+`costUsage` so shared spend totals do not present a lower bound as complete.
 
 ## Generative media credit providers
 

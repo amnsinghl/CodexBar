@@ -185,7 +185,7 @@ Abacus, Muse, LongCat, Replicate, and TypeSafe unchanged.
 | meshy | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET for spendable credits, without inferred quotas or dollar conversions, on both engines. |
 | higgsfield | `cut-over` | QuickJS + JavaScriptCore | One bearer GET for the selected workspace on both engines. Swift reads the existing CLI session and leaves renewal to Higgsfield. |
 | lumo | `cut-over` | QuickJS + JavaScriptCore | One dashboard GET with a Lumo Code file session or a single manual AUTH cookie. Lumo Code owns renewal. |
-| opengateway | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET for credits on both engines; estimated today spend from persisted balance changes when no daily limit is set. |
+| opengateway | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET for credits on both engines; exact daily spend on OpenGateway's UTC billing day, or today's spend estimated from key-scoped persisted balance changes on the local day when no daily limit is set. |
 | architectinference | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GETs for balance and cursor-paged receipts on both engines; scans today's receipts only, with no storage watermarks. |
 
 <!-- End generated provider additions -->

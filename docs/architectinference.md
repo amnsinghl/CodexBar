@@ -41,32 +41,39 @@ response includes them. Since the provider is balance-only, the automatic menu b
 
 **Spend** section covers the host's local calendar day, from local midnight:
 
-- Paid receipts are `settled` and `credited`; their `buyer_charge_usd` values add up to **Spent today**.
+- Paid receipts are `settled` and `credited`; their `buyer_charge_usd` values add up to **Spent today**, or
+  **Spent today (partial scan)** when the page cap is reached.
 - **Receipts today** counts paid receipts plus final `released` receipts. `released` receipts contribute `$0`.
 - `reserved` and `pending` receipts are not final: they are excluded from **Receipts today** and today's spend and
   are counted in **Pending receipts** when any exist.
 - Scanning stops at the first receipt older than local midnight or when `next_cursor` is empty. At most 10 pages
   are read to stay inside the fetch deadline; if the page cap is reached before local midnight, **Receipt scan**
-  shows `Partial (page limit)` so a lower total is not presented as complete.
+  shows `Partial (page limit)` and the **Spent today (partial scan)** label marks the total as a lower bound.
 
 Receipt history is scanned for today only (`historyDays: 1`); CodexBar does not backfill earlier days. No storage
 watermark is kept, so pending receipts are picked up once they settle.
 
 ## Tokens and cost
 
-`costUsage` always emits today's entry, even at `$0.00`, so **Cost today** shows a value instead of unavailable.
-Token counts come from paid receipts only: `inputTokens` is the sum of `uncached_input`, `cache_read`,
-`cache_write_short`, and `cache_write_long`; `cacheReadTokens` is `cache_read`; `cacheWriteTokens` is
+A complete scan emits `costUsage` with today's entry, even at `$0.00`, so **Cost today** shows a value instead of
+unavailable. A partial scan reached at the page cap omits `costUsage` entirely, so shared spend totals and
+**Cost today** do not present a lower bound as complete; the card still shows the partial labels and value. Token
+counts come from paid receipts only: `inputTokens` is the sum of `uncached_input`, `cache_read`, `cache_write_short`,
+and `cache_write_long`; `cacheReadTokens` is `cache_read`; `cacheWriteTokens` is
 `cache_write_short + cache_write_long`; `outputTokens` is `generation`; `reasoningTokens` is summed separately and
-is not added to output tokens. `requests` is the count of paid receipts. Today's cost is exact vendor-metered
+is not added to output tokens. `requests` is the count of paid receipts. Complete scans are exact vendor-metered
 spend with no estimated cost.
 
 ## Errors
 
-For either request, HTTP 401 is reported as an expired key, 403 as permission denied, 429 as rate limited (the
-host's `transientIdempotent` retry already honors `Retry-After`; no second retry hint is added), 5xx as a temporary
-provider outage, and any other non-200 status as an API failure. Invalid JSON or unusable receipt data fails parsing
-instead of reporting a partial total as final.
+For either request, HTTP 401 is reported as an expired key and points to CodexBar → Settings → Providers →
+Architect Inference to replace the API key. HTTP 403 is permission denied and asks you to check that the key has
+read scope, updating it in the same settings path if the key changed. HTTP 429 is rate limited (the host's
+`transientIdempotent` retry already honors `Retry-After`; no second retry hint is added), 5xx is a temporary
+provider outage, and any other non-200 status is an API failure; 429, 5xx, and other failed statuses ask you to try
+again later. Network failures report a temporary outage and ask you to check the connection and try again later;
+cancellation is preserved. Invalid JSON or unusable receipt data fails parsing instead of reporting a partial total
+as final.
 
 ```sh
 codexbar usage --provider architectinference --source api --json
