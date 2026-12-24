@@ -2695,6 +2695,8 @@
 "Key status" = "Key status";
 "Suspension reason" = "Suspension reason";
 "Spent today" = "Spent today";
+"Spent today (UTC)" = "Spent today (UTC)";
+"Spent today (partial scan)" = "Spent today (partial scan)";
 "Estimated spend today" = "Estimated spend today";
 "Daily limit" = "Daily limit";
 "Weekly limit" = "Weekly limit";

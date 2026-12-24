@@ -2689,6 +2689,8 @@
 "Key status" = "Anahtar durumu";
 "Suspension reason" = "Askıya alma nedeni";
 "Spent today" = "Bugün harcanan";
+"Spent today (UTC)" = "Bugün harcanan (UTC)";
+"Spent today (partial scan)" = "Bugün harcanan (kısmi tarama)";
 "Estimated spend today" = "Bugünkü tahmini harcama";
 "Daily limit" = "Günlük limit";
 "Weekly limit" = "Haftalık limit";

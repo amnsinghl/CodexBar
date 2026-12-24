@@ -2687,6 +2687,8 @@
 "Key status" = "Trạng thái khóa";
 "Suspension reason" = "Lý do tạm ngưng";
 "Spent today" = "Đã chi hôm nay";
+"Spent today (UTC)" = "Đã chi hôm nay (UTC)";
+"Spent today (partial scan)" = "Đã chi hôm nay (quét một phần)";
 "Estimated spend today" = "Chi tiêu ước tính hôm nay";
 "Daily limit" = "Giới hạn hằng ngày";
 "Weekly limit" = "Giới hạn hằng tuần";

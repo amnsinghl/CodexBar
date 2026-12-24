@@ -2686,6 +2686,8 @@
 "Key status" = "キーの状態";
 "Suspension reason" = "停止の理由";
 "Spent today" = "今日の支出額";
+"Spent today (UTC)" = "今日の支出額 (UTC)";
+"Spent today (partial scan)" = "今日の支出額 (一部スキャン)";
 "Estimated spend today" = "今日の推定支出";
 "Daily limit" = "1 日の上限";
 "Weekly limit" = "週間上限";

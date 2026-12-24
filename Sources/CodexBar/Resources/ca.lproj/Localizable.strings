@@ -2688,6 +2688,8 @@
 "Key status" = "Estat de la clau";
 "Suspension reason" = "Motiu de la suspensió";
 "Spent today" = "Despesat avui";
+"Spent today (UTC)" = "Despesat avui (UTC)";
+"Spent today (partial scan)" = "Despesat avui (escaneig parcial)";
 "Estimated spend today" = "Despesa estimada d’avui";
 "Daily limit" = "Límit diari";
 "Weekly limit" = "Límit setmanal";

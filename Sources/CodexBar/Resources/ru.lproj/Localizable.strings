@@ -2687,6 +2687,8 @@
 "Key status" = "Статус ключа";
 "Suspension reason" = "Причина приостановки";
 "Spent today" = "Потрачено сегодня";
+"Spent today (UTC)" = "Потрачено сегодня (UTC)";
+"Spent today (partial scan)" = "Потрачено сегодня (частичное сканирование)";
 "Estimated spend today" = "Оценка расходов за сегодня";
 "Daily limit" = "Дневной лимит";
 "Weekly limit" = "Недельный лимит";

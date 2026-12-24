@@ -2688,6 +2688,8 @@
 "Key status" = "Status kunci";
 "Suspension reason" = "Alasan penangguhan";
 "Spent today" = "Dibelanjakan hari ini";
+"Spent today (UTC)" = "Dibelanjakan hari ini (UTC)";
+"Spent today (partial scan)" = "Dibelanjakan hari ini (pemindaian sebagian)";
 "Estimated spend today" = "Perkiraan pengeluaran hari ini";
 "Daily limit" = "Batas harian";
 "Weekly limit" = "Batas mingguan";

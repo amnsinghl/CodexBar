@@ -2676,6 +2676,8 @@
 "Key status" = "密钥状态";
 "Suspension reason" = "暂停原因";
 "Spent today" = "今日已花费";
+"Spent today (UTC)" = "今日已花费 (UTC)";
+"Spent today (partial scan)" = "今日已花费 (部分扫描)";
 "Estimated spend today" = "今日估算支出";
 "Daily limit" = "每日限额";
 "Weekly limit" = "每周限额";

@@ -2684,6 +2684,8 @@
 "Key status" = "Estado de la clave";
 "Suspension reason" = "Motivo de la suspensión";
 "Spent today" = "Gastado hoy";
+"Spent today (UTC)" = "Gastado hoy (UTC)";
+"Spent today (partial scan)" = "Gastado hoy (escaneo parcial)";
 "Estimated spend today" = "Gasto estimado de hoy";
 "Daily limit" = "Límite diario";
 "Weekly limit" = "Límite semanal";

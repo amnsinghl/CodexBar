@@ -2654,6 +2654,8 @@
 "Key status" = "키 상태";
 "Suspension reason" = "정지 사유";
 "Spent today" = "오늘 사용한 금액";
+"Spent today (UTC)" = "오늘 사용한 금액 (UTC)";
+"Spent today (partial scan)" = "오늘 사용한 금액 (부분 스캔)";
 "Estimated spend today" = "오늘 예상 지출";
 "Daily limit" = "일일 한도";
 "Weekly limit" = "주간 한도";

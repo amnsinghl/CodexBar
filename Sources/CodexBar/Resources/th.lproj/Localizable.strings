@@ -2688,6 +2688,8 @@
 "Key status" = "สถานะคีย์";
 "Suspension reason" = "เหตุผลที่ระงับ";
 "Spent today" = "ใช้ไปวันนี้";
+"Spent today (UTC)" = "ใช้ไปวันนี้ (UTC)";
+"Spent today (partial scan)" = "ใช้ไปวันนี้ (สแกนบางส่วน)";
 "Estimated spend today" = "ค่าใช้จ่ายประมาณวันนี้";
 "Daily limit" = "ขีดจำกัดรายวัน";
 "Weekly limit" = "ขีดจำกัดรายสัปดาห์";

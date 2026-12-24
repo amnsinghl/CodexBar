@@ -2685,6 +2685,8 @@
 "Key status" = "Nyckelstatus";
 "Suspension reason" = "Orsak till avstängning";
 "Spent today" = "Spenderat idag";
+"Spent today (UTC)" = "Spenderat idag (UTC)";
+"Spent today (partial scan)" = "Spenderat idag (delvis skanning)";
 "Estimated spend today" = "Uppskattade utgifter idag";
 "Daily limit" = "Daglig gräns";
 "Weekly limit" = "Veckogräns";

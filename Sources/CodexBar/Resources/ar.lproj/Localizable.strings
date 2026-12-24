@@ -2690,6 +2690,8 @@
 "Key status" = "حالة المفتاح";
 "Suspension reason" = "سبب التعليق";
 "Spent today" = "المنفق اليوم";
+"Spent today (UTC)" = "المنفق اليوم (UTC)";
+"Spent today (partial scan)" = "المنفق اليوم (فحص جزئي)";
 "Estimated spend today" = "الإنفاق المقدّر اليوم";
 "Daily limit" = "الحد اليومي";
 "Weekly limit" = "الحد الأسبوعي";

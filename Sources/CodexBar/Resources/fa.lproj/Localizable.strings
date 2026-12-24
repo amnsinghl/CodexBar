@@ -2690,6 +2690,8 @@
 "Key status" = "وضعیت کلید";
 "Suspension reason" = "دلیل تعلیق";
 "Spent today" = "مصرف‌شده امروز";
+"Spent today (UTC)" = "مصرف‌شده امروز (UTC)";
+"Spent today (partial scan)" = "مصرف‌شده امروز (پیمایش جزئی)";
 "Estimated spend today" = "هزینه برآوردی امروز";
 "Daily limit" = "محدودیت روزانه";
 "Weekly limit" = "محدودیت هفتگی";

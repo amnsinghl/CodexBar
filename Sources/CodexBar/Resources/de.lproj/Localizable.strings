@@ -2684,6 +2684,8 @@
 "Key status" = "Schlüsselstatus";
 "Suspension reason" = "Sperrgrund";
 "Spent today" = "Heute ausgegeben";
+"Spent today (UTC)" = "Heute ausgegeben (UTC)";
+"Spent today (partial scan)" = "Heute ausgegeben (teilweiser Scan)";
 "Estimated spend today" = "Geschätzte heutige Ausgaben";
 "Daily limit" = "Tageslimit";
 "Weekly limit" = "Wochenlimit";

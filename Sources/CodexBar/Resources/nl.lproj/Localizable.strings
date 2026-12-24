@@ -2683,6 +2683,8 @@
 "Key status" = "Sleutelstatus";
 "Suspension reason" = "Reden van opschorting";
 "Spent today" = "Vandaag besteed";
+"Spent today (UTC)" = "Vandaag besteed (UTC)";
+"Spent today (partial scan)" = "Vandaag besteed (gedeeltelijke scan)";
 "Estimated spend today" = "Geschatte uitgaven vandaag";
 "Daily limit" = "Daglimiet";
 "Weekly limit" = "Weeklimiet";

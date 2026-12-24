@@ -2692,6 +2692,8 @@
 "Key status" = "Stav klíče";
 "Suspension reason" = "Důvod pozastavení";
 "Spent today" = "Dnešní útrata";
+"Spent today (UTC)" = "Dnešní útrata (UTC)";
+"Spent today (partial scan)" = "Dnešní útrata (částečné skenování)";
 "Estimated spend today" = "Odhadovaná dnešní útrata";
 "Daily limit" = "Denní limit";
 "Weekly limit" = "Týdenní limit";
