@@ -2716,7 +2716,8 @@ struct ProviderArchitectureGatekeeperTests {
             path: "Sources/CodexBar/UsageStore/UsageStore+TokenCost.swift",
             anchor: "case .openai:",
             expectedProviderIDs: [
-                "architectinference", "deepseek", "grok", "mistral", "openai", "opencodego", "openrouter", "xai",
+                "architectinference", "deepseek", "grok", "mistral",
+                "openai", "opencodego", "opengateway", "openrouter", "xai",
             ],
             expectedReferenceCount: 9,
             expectedReferenceFingerprint: [
