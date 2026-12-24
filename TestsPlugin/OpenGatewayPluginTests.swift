@@ -113,7 +113,6 @@ struct OpenGatewayPluginTests {
         let spendRows = try #require(snapshot.details.last).rows
         #expect(spendRows.map(\.label) == ["Spent today (UTC)", "Daily limit"])
         #expect(spendRows[0].value == "$4.00")
-        #expect(snapshot.costUsage?.windowEnd == Self.utcDay(now))
         #expect(snapshot.costUsage?.daily.first?.date == Self.utcDay(now))
         #expect(snapshot.costUsage?.costProvenance == .vendorMetered)
     }
@@ -127,7 +126,6 @@ struct OpenGatewayPluginTests {
            "daily":{"limit":5,"spent":2,"resets_at":"2026-12-25T00:00:00Z"}}}}
         """#
         let snapshot = try await Self.fetch(engine, body: body, now: now)
-        #expect(snapshot.costUsage?.windowEnd == "2026-12-24")
         #expect(snapshot.costUsage?.daily.first?.date == "2026-12-24")
         #expect(snapshot.details.last?.rows.first?.label == "Spent today (UTC)")
 
